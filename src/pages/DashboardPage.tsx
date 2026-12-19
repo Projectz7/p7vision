@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, BarChart3, Lock, RefreshCw } from 'lucide-react'
 import { resolverAcesso } from '../lib/auth'
-import { carregarDados, calcularIndicadores, type Dados, type Indicadores } from '../lib/data'
+import { carregarDados, carregarExecutivo, calcularIndicadores, EXECUTIVO_VAZIO, type Dados, type Indicadores, type Executivo } from '../lib/data'
 import { BrandHeader } from '../components/BrandHeader'
 import { KpiCards } from '../components/KpiCards'
 import { FunilChart } from '../components/FunilChart'
@@ -10,6 +10,7 @@ import { ClientesPanel } from '../components/ClientesPanel'
 import { AlertasPanel } from '../components/AlertasPanel'
 import { EmDesenvolvimento } from '../components/EmDesenvolvimento'
 import { PainelLeitura } from '../components/PainelLeitura'
+import { PainelDecisao } from '../components/PainelDecisao'
 import { CenterLoader } from '../components/ui/loader'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
@@ -21,9 +22,20 @@ export default function DashboardPage() {
   const [acesso, setAcesso] = useState<Acesso | 'loading' | null>('loading')
   const [dados, setDados] = useState<Dados | null>(null)
   const [indicadores, setIndicadores] = useState<Indicadores | null>(null)
+  const [executivo, setExecutivo] = useState<Executivo>(EXECUTIVO_VAZIO)
   const [erro, setErro] = useState<string | null>(null)
+  const [erroExec, setErroExec] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(false)
   const [tab, setTab] = useState('pedidos')
+
+  const carregarVisaoExecutiva = async (empresaId: string) => {
+    try {
+      setExecutivo(await carregarExecutivo(empresaId))
+      setErroExec(null)
+    } catch (e: any) {
+      setErroExec(e?.message || 'Não foi possível carregar a visão executiva.')
+    }
+  }
 
   useEffect(() => {
     let ativo = true
@@ -41,6 +53,7 @@ export default function DashboardPage() {
         if (!ativo) return
         setDados(d)
         setIndicadores(calcularIndicadores(d))
+        void carregarVisaoExecutiva(a.empresaId)
       } catch (e: any) {
         if (!ativo) return
         setErro(e?.message || 'Falha ao carregar dados')
@@ -61,6 +74,7 @@ export default function DashboardPage() {
       const d = await carregarDados(acesso.empresaId)
       setDados(d)
       setIndicadores(calcularIndicadores(d))
+      void carregarVisaoExecutiva(acesso.empresaId)
     } catch (e: any) {
       setErro(e?.message || 'Falha ao recarregar')
     } finally {
@@ -114,8 +128,22 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
-        <KpiCards k={k} />
+      <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
+        {erroExec && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            Visão executiva: {erroExec}
+          </div>
+        )}
+        {executivo.empresa ? <PainelDecisao e={executivo} /> : (
+          <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
+            {erroExec ? 'Não foi possível carregar a visão executiva.' : 'Carregando visão executiva...'}
+          </CardContent></Card>
+        )}
+
+        <div>
+          <h2 className="mb-3 text-lg font-bold">Acompanhamento por etapa</h2>
+          <KpiCards k={k} />
+        </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-12">
           <FunilChart k={k} />

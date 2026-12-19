@@ -396,3 +396,126 @@ export function calcularIndicadores(d: Dados): Indicadores {
     localizacoes,
   }
 }
+
+// ---------------------------------------------------------------------------
+// Visão Executiva — indicadores agregados no banco (somente leitura).
+// ---------------------------------------------------------------------------
+
+export type Executivo = {
+  empresa: { id: string; nome: string; subtitle: string } | null
+  geradoEm: string
+  financeiro: {
+    receitaBruta: number
+    custoServicos: number
+    maoObra: number
+    material: number
+    despesas: number
+    resultado: number
+    margem: number
+  }
+  fluxoMensal: { mes: string; entradas: number; saidas: number; saldo: number }[]
+  pipeline: { status: string; total: number; valor: number }[]
+  topClientes: { cliente: string; obras: number; valorContrato: number; aCobrar: number }[]
+  recebidoClientes: { cliente: string; recebido: number; lancamentos: number }[]
+  operacao: {
+    obrasAtivas: number
+    pedidosAbertos: number
+    tarefasTotal: number
+    tarefasAtrasadas: number
+    progressoMedio: number
+    aCobrar: number
+  }
+  mercatto: {
+    faturamento: number
+    vendas: number
+    lucro: number
+    ticket: number
+    estoqueBaixo: number
+    valorEstoque: number
+    compras: number
+    fornecedores: number
+  }
+  vendasPorForma: { forma: string; total: number; vendas: number }[]
+  alertas: { tipo: string; titulo: string; detalhe: string; valor: number; prioridade: number }[]
+}
+
+const arrNum = (v: unknown, fn: (r: any) => any): any[] =>
+  Array.isArray(v) ? v.map(fn).filter((x) => x !== null) : []
+
+export const EXECUTIVO_VAZIO: Executivo = {
+  empresa: null,
+  geradoEm: '',
+  financeiro: { receitaBruta: 0, custoServicos: 0, maoObra: 0, material: 0, despesas: 0, resultado: 0, margem: 0 },
+  fluxoMensal: [],
+  pipeline: [],
+  topClientes: [],
+  recebidoClientes: [],
+  operacao: { obrasAtivas: 0, pedidosAbertos: 0, tarefasTotal: 0, tarefasAtrasadas: 0, progressoMedio: 0, aCobrar: 0 },
+  mercatto: { faturamento: 0, vendas: 0, lucro: 0, ticket: 0, estoqueBaixo: 0, valorEstoque: 0, compras: 0, fornecedores: 0 },
+  vendasPorForma: [],
+  alertas: [],
+}
+
+/** RPC agregada: toda a decisão é calculada no banco, sem escrita. */
+export async function carregarExecutivo(empresaId: string): Promise<Executivo> {
+  const { data, error } = await supabase.rpc('p7vision_executivo', { p_empresa: empresaId })
+  if (error) throw new Error(error.message)
+  const raw: any = typeof data === 'string' ? JSON.parse(data) : data
+  const f = raw?.financeiro || {}
+  const o = raw?.operacao || {}
+  const m = raw?.mercatto || {}
+  return {
+    empresa: raw?.empresa ? {
+      id: txt(raw.empresa.id),
+      nome: txt(raw.empresa.nome),
+      subtitle: txt(raw.empresa.subtitle),
+    } : null,
+    geradoEm: txt(raw?.gerado_em),
+    financeiro: {
+      receitaBruta: num(f.receita_bruta),
+      custoServicos: num(f.custo_servicos),
+      maoObra: num(f.mao_obra),
+      material: num(f.material),
+      despesas: num(f.despesas),
+      resultado: num(f.resultado),
+      margem: num(f.margem),
+    },
+    fluxoMensal: arrNum(raw?.fluxo_mensal, (r) => ({
+      mes: txt(r.mes), entradas: num(r.entradas), saidas: num(r.saidas), saldo: num(r.saldo),
+    })),
+    pipeline: arrNum(raw?.pipeline, (r) => ({
+      status: txt(r.status), total: num(r.total), valor: num(r.valor),
+    })),
+    topClientes: arrNum(raw?.top_clientes, (r) => ({
+      cliente: txt(r.cliente), obras: num(r.obras), valorContrato: num(r.valor_contrato), aCobrar: num(r.a_cobrar),
+    })),
+    recebidoClientes: arrNum(raw?.recebido_clientes, (r) => ({
+      cliente: txt(r.cliente), recebido: num(r.recebido), lancamentos: num(r.lancamentos),
+    })),
+    operacao: {
+      obrasAtivas: num(o.obras_ativas),
+      pedidosAbertos: num(o.pedidos_abertos),
+      tarefasTotal: num(o.tarefas_total),
+      tarefasAtrasadas: num(o.tarefas_atrasadas),
+      progressoMedio: num(o.progresso_medio),
+      aCobrar: num(o.a_cobrar),
+    },
+    mercatto: {
+      faturamento: num(m.faturamento),
+      vendas: num(m.vendas),
+      lucro: num(m.lucro),
+      ticket: num(m.ticket),
+      estoqueBaixo: num(m.estoque_baixo),
+      valorEstoque: num(m.valor_estoque),
+      compras: num(m.compras),
+      fornecedores: num(m.fornecedores),
+    },
+    vendasPorForma: arrNum(raw?.vendas_por_forma, (r) => ({
+      forma: txt(r.forma), total: num(r.total), vendas: num(r.vendas),
+    })),
+    alertas: arrNum(raw?.alertas, (r) => ({
+      tipo: txt(r.tipo), titulo: txt(r.titulo), detalhe: txt(r.detalhe),
+      valor: num(r.valor), prioridade: num(r.prioridade),
+    })),
+  }
+}
