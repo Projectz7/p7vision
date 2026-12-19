@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, BarChart3, Users, RefreshCw } from 'lucide-react'
+import { AlertTriangle, BarChart3, Lock, RefreshCw } from 'lucide-react'
 import { resolverAcesso } from '../lib/auth'
 import { carregarDados, calcularIndicadores, type Dados, type Indicadores } from '../lib/data'
 import { BrandHeader } from '../components/BrandHeader'
@@ -9,6 +9,7 @@ import { PedidosPanel } from '../components/PedidosPanel'
 import { ClientesPanel } from '../components/ClientesPanel'
 import { AlertasPanel } from '../components/AlertasPanel'
 import { EmDesenvolvimento } from '../components/EmDesenvolvimento'
+import { PainelLeitura } from '../components/PainelLeitura'
 import { CenterLoader } from '../components/ui/loader'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
@@ -106,6 +107,13 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-background">
       <BrandHeader nomeEmpresa={e?.nome || 'Minha empresa'} logoUrl={e?.logoUrl || null} usuario={a.nome} />
 
+      <div className="mx-auto mt-4 flex w-full max-w-7xl items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm sm:px-6">
+        <Lock className="h-4 w-4 shrink-0 text-primary" />
+        <p className="min-w-0 flex-1 text-muted-foreground">
+          <span className="font-semibold text-foreground">Painel somente leitura.</span> Os dados vêm dos apps do ecossistema P7Store. Nenhum lançamento ou edição é feito aqui.
+        </p>
+      </div>
+
       <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
         <KpiCards k={k} />
 
@@ -120,12 +128,20 @@ export default function DashboardPage() {
             onValueChange={setTab}
             items={[
               { value: 'pedidos', label: 'Pedidos em produção' },
-              { value: 'clientes', label: 'Onde está cada cliente' },
+              { value: 'servicos', label: 'Pedidos de serviço' },
+              { value: 'clientes', label: 'Clientes' },
+              { value: 'fornecedores', label: 'Fornecedores' },
+              { value: 'vendas', label: 'Vendas' },
+              { value: 'obras', label: 'Obras' },
+              { value: 'caixa', label: 'Caixa' },
               { value: 'integracoes', label: 'Integrações' },
             ]}
           >
             {tab === 'pedidos' && <PedidosPanel pedidos={dados!.pedidos} />}
             {tab === 'clientes' && <ClientesPanel localizacoes={k.localizacoes} />}
+            {['servicos', 'fornecedores', 'vendas', 'obras', 'caixa'].includes(tab) && (
+              <PainelLeitura dados={dados!} aba={tab} />
+            )}
             {tab === 'integracoes' && (
               <div className="grid gap-4 md:grid-cols-2">
                 <EmDesenvolvimento app="ServiFlux" descricao="Status de OS, agendas e deslocamentos da equipe de campo." />

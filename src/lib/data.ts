@@ -42,11 +42,59 @@ export type Cliente = {
   criadoEm: string
 }
 
+export type Fornecedor = {
+  id: string
+  nome: string
+  cnpj: string
+  telefone: string
+  email: string
+  cidade: string
+  ativo: boolean
+  criadoEm: string
+}
+
+export type PedidoServico = {
+  id: string
+  titulo: string
+  cliente: string
+  status: string
+  valor: number
+  dataPreferida: string
+  dataConfirmada: string
+  finalizadoEm: string
+  criadoEm: string
+}
+
+export type Venda = {
+  id: string
+  cupom: string
+  cliente: string
+  total: number
+  custo: number
+  formaPagamento: string
+  status: string
+  criadoEm: string
+}
+
+export type Lancamento = {
+  id: string
+  descricao: string
+  categoria: string
+  valor: number
+  formaPagamento: string
+  tipoMovimento: string
+  criadoEm: string
+}
+
 export type Dados = {
   empresa: Empresa | null
   obras: Obra[]
   pedidos: Pedido[]
+  pedidosServico: PedidoServico[]
   clientes: Cliente[]
+  fornecedores: Fornecedor[]
+  vendas: Venda[]
+  lancamentos: Lancamento[]
 }
 
 export type Alerta = {
@@ -131,7 +179,63 @@ function normCliente(r: any): Cliente | null {
 const arr = <T>(v: unknown, fn: (r: any) => T | null): T[] =>
   Array.isArray(v) ? v.map(fn).filter((x): x is T => x !== null) : []
 
-/** RPC única, security definer: funciona para dono/gerente (auth) e funcionário (token). */
+function normFornecedor(r: any): Fornecedor | null {
+  if (!r || typeof r !== 'object' || !txt(r.nome)) return null
+  return {
+    id: txt(r.id),
+    nome: txt(r.nome),
+    cnpj: txt(r.cnpj),
+    telefone: txt(r.telefone),
+    email: txt(r.email),
+    cidade: txt(r.cidade),
+    ativo: r.ativo !== false,
+    criadoEm: data(r.created_at),
+  }
+}
+
+function normPedidoServico(r: any): PedidoServico | null {
+  if (!r || typeof r !== 'object') return null
+  return {
+    id: txt(r.id),
+    titulo: txt(r.titulo) || 'Pedido de serviço',
+    cliente: txt(r.cliente),
+    status: txt(r.status) || 'Em aberto',
+    valor: num(r.valor),
+    dataPreferida: data(r.data_preferida),
+    dataConfirmada: data(r.data_confirmada),
+    finalizadoEm: data(r.finalizado_em),
+    criadoEm: data(r.created_at),
+  }
+}
+
+function normVenda(r: any): Venda | null {
+  if (!r || typeof r !== 'object' || !txt(r.cupom)) return null
+  return {
+    id: txt(r.id),
+    cupom: txt(r.cupom),
+    cliente: txt(r.cliente) || 'Consumidor geral',
+    total: num(r.total),
+    custo: num(r.custo),
+    formaPagamento: txt(r.forma_pagamento) || '—',
+    status: txt(r.status) || 'concluida',
+    criadoEm: typeof r.created_at === 'string' ? r.created_at : '',
+  }
+}
+
+function normLancamento(r: any): Lancamento | null {
+  if (!r || typeof r !== 'object' || !txt(r.id)) return null
+  return {
+    id: txt(r.id),
+    descricao: txt(r.descricao) || txt(r.categoria) || 'Movimentação',
+    categoria: txt(r.categoria),
+    valor: num(r.valor),
+    formaPagamento: txt(r.forma_pagamento),
+    tipoMovimento: txt(r.tipo_movimento),
+    criadoEm: typeof r.created_at === 'string' ? r.created_at : '',
+  }
+}
+
+/** RPC única, security definer e SOMENTE LEITURA: dono/gerente (auth) e funcionário (token). */
 export async function carregarDados(empresaId: string): Promise<Dados> {
   const { data: result, error } = await supabase.rpc('p7vision_carregar', {
     p_empresa: empresaId,
@@ -142,7 +246,11 @@ export async function carregarDados(empresaId: string): Promise<Dados> {
     empresa: normEmpresa(raw?.empresa),
     obras: arr(raw?.obras, normObra),
     pedidos: arr(raw?.pedidos, normPedido),
+    pedidosServico: arr(raw?.pedidos_servico, normPedidoServico),
     clientes: arr(raw?.clientes, normCliente),
+    fornecedores: arr(raw?.fornecedores, normFornecedor),
+    vendas: arr(raw?.vendas, normVenda),
+    lancamentos: arr(raw?.lancamentos, normLancamento),
   }
 }
 
@@ -173,6 +281,14 @@ export type Indicadores = {
   valorConcluido: number
   funil: { status: string; label: string; total: number; valor: number; cor: string }[]
   pedidosPorStatus: { status: string; total: number }[]
+  totalFornecedores: number
+  vendasConcluidas: number
+  faturamentoVendas: number
+  lucroVendas: number
+  ticketMedio: number
+  saldoCaixa: number
+  pedidosServicoAbertos: number
+  vendasPorForma: { forma: string; total: number }[]
   alertas: Alerta[]
   localizacoes: {
     clienteId: string
@@ -242,6 +358,21 @@ export function calcularIndicadores(d: Dados): Indicadores {
 
   const obrasAtivas = d.obras.filter((o) => !OBRA_FECHADA.includes(o.status))
 
+  const vendasAtivas = d.vendas.filter((v) => v.status !== 'cancelada')
+  const faturamentoVendas = vendasAtivas.reduce((s, v) => s + v.total, 0)
+  const vendasHoje = vendasAtivas.filter((v) => v.criadoEm.slice(0, 10) === hoje)
+  const saldoCaixa = d.lancamentos
+    .filter((l) => l.tipoMovimento !== 'fechamento')
+    .reduce((s, l) => s + l.valor, 0)
+  const pedidosServicoAbertos = d.pedidosServico.filter((p) =>
+    !['Concluído', 'Finalizado', 'Cancelado', 'concluido'].some((x) => p.status.toLowerCase().includes(x.toLowerCase())),
+  ).length
+  const formas = Array.from(new Set(vendasAtivas.map((v) => v.formaPagamento).filter(Boolean))).sort()
+  const vendasPorForma = formas.map((forma) => ({
+    forma,
+    total: vendasAtivas.filter((v) => v.formaPagamento === forma).reduce((s, v) => s + v.total, 0),
+  }))
+
   return {
     totalClientes: d.clientes.length,
     obrasAtivas: obrasAtivas.length,
@@ -253,6 +384,14 @@ export function calcularIndicadores(d: Dados): Indicadores {
     valorConcluido: d.obras.filter((o) => o.status === '7-Concluído').reduce((s, o) => s + o.valor, 0),
     funil,
     pedidosPorStatus: statusPedidos,
+    totalFornecedores: d.fornecedores.length,
+    vendasConcluidas: vendasHoje.length,
+    faturamentoVendas,
+    lucroVendas: vendasAtivas.reduce((s, v) => s + Math.max(0, v.total - v.custo), 0),
+    ticketMedio: vendasAtivas.length ? faturamentoVendas / vendasAtivas.length : 0,
+    saldoCaixa,
+    pedidosServicoAbertos,
+    vendasPorForma,
     alertas,
     localizacoes,
   }
